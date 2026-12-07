@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Lippesee Boot-Tacho v2</title>
+  <title>Lippesee Boot-Tacho</title>
   <link rel="stylesheet" href="https://jsdelivr.net" />
   <script src="https://jsdelivr.net"></script>
   <script src="https://jsdelivr.net"></script>
@@ -23,7 +23,7 @@
     .btn { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 10px 14px; font-size: 0.9rem; cursor: pointer; }
     .btn.active { background: #0284c7; border-color: #38bdf8; }
     #status { background: #1e293b; font-size: 0.8rem; color: #fbbf24; padding: 8px; text-align: center; }
-    .boat-marker { font-size: 24px; text-align: center; line-height: 24px; }
+    .boat-marker { font-size: 24px; width: 24px; height: 24px; margin-left: -12px; margin-top: -12px; text-align: center; line-height: 24px; }
   </style>
 </head>
 <body>
@@ -44,7 +44,7 @@
     <div class="controls">
       <button class="btn active" id="btn-center">🎯 Zentrieren</button>
       <button class="btn" id="btn-sound">🔇 Ton: Aus</button>
-      <button class="btn" id="btn-demo">🚤 Demo starten</button>
+      <button class="btn" id="btn-demo">🚤 Demos starten</button>
     </div>
   </div>
   <div id="status">App gestartet – warte auf Karte & GPS...</div>
@@ -52,7 +52,6 @@
   <script>
     const statusEl = document.getElementById('status');
 
-    // Zeigt jeden JavaScript-Fehler direkt unten auf dem Bildschirm an
     window.onerror = function(msg, url, line) {
       statusEl.textContent = "Fehler in Zeile " + line + ": " + msg;
       statusEl.style.color = "#f87171";
@@ -94,9 +93,7 @@
 
       const boatIcon = L.divIcon({
         className: 'boat-marker',
-        html: '⛵',
-        iconSize:,
-        iconAnchor: [12, 12]
+        html: '⛵'
       });
 
       let marker = null;
