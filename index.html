@@ -5,11 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lippesee Boot-Tacho, Karte & Tiefe</title>
   
-  <!-- Leaflet CSS & JS für die interaktive Karte -->
+  <!-- Vollständige UNPKG-URLs für Leaflet & Turf.js -->
   <link rel="stylesheet" href="https://unpkg.com" />
   <script src="https://unpkg.com"></script>
-  
-  <!-- Turf.js für die räumliche Tiefenabfrage -->
   <script src="https://unpkg.com"></script>
 
   <style>
@@ -23,7 +21,6 @@
       flex-direction: column;
       height: 100vh;
     }
-    /* Oberes Dashboard für Geschwindigkeit & Tiefe */
     .dashboard {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -38,6 +35,18 @@
       border-radius: 10px;
       padding: 10px;
       text-align: center;
+      border: 2px solid transparent;
+      transition: all 0.3s ease;
+    }
+    /* Warn-Styling bei Flachwasser */
+    .card.warning {
+      background: #450a0a;
+      border-color: #ef4444;
+      animation: pulse 1.5s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { border-color: #ef4444; }
+      50% { border-color: #fca5a5; }
     }
     .label {
       font-size: 0.75rem;
@@ -51,16 +60,47 @@
       color: #38bdf8;
       margin: 4px 0;
     }
+    .card.warning .value {
+      color: #fca5a5;
+    }
     .sub-value {
       font-size: 0.85rem;
       color: #cbd5e1;
     }
-    /* Kartenbereich nimmt den restlichen Bildschirm ein */
-    #map {
+    #map-container {
+      position: relative;
       flex-grow: 1;
       width: 100%;
     }
-    /* Statusleiste unten */
+    #map {
+      height: 100%;
+      width: 100%;
+    }
+    /* Schwebende Buttons auf der Karte */
+    .map-controls {
+      position: absolute;
+      bottom: 20px;
+      right: 12px;
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .btn {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #475569;
+      border-radius: 8px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+    }
+    .btn.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+    }
     #status {
       background: #1e293b;
       font-size: 0.8rem;
@@ -68,7 +108,6 @@
       padding: 6px 12px;
       text-align: center;
     }
-    /* Custom Boots-Icon */
     .boat-marker {
       font-size: 24px;
       text-align: center;
@@ -84,33 +123,38 @@
       <div class="value" id="speed-knots">0.0 kn</div>
       <div class="sub-value" id="speed-kmh">0.0 km/h</div>
     </div>
-    <div class="card">
+    <div class="card" id="depth-card">
       <div class="label">Wassertiefe</div>
       <div class="value" id="depth">-- m</div>
       <div class="sub-value" id="coords">Suche GPS...</div>
     </div>
   </div>
 
-  <div id="map"></div>
+  <div id="map-container">
+    <div id="map"></div>
+    <div class="map-controls">
+      <button class="btn active" id="btn-center" onclick="zentriereBoot()">🎯 Zentrieren</button>
+      <button class="btn" id="btn-sound" onclick="toggleTon()">🔇 Warn-Ton: Aus</button>
+    </div>
+  </div>
+
   <div id="status">GPS wird initialisiert...</div>
 
   <script>
-    // 1. KARTE INITIALISIEREN (Zentriert auf den Lippesee)
+    // 1. KARTE INITIALISIEREN (Lippesee)
     const map = L.map('map').setView([51.7505, 8.7070], 15);
-
-    // OpenStreetMap Basiskarte hinzufügen
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
       attribution: '© OpenStreetMap'
     }).addTo(map);
 
-    // 2. BEISPIEL-TIEFENKARTE (GeoJSON mit Farbcodes)
+    // 2. BEISPIEL-TIEFENKARTE (inkl. 'flach'-Flag für die Warnfunktion)
     const lippeseeTiefenDaten = {
       "type": "FeatureCollection",
       "features": [
         {
           "type": "Feature",
-          "properties": { "tiefe": "1 - 3 m", "farbe": "#38bdf8" }, // Hellblau (flach)
+          "properties": { "tiefe": "1 - 3 m", "farbe": "#38bdf8", "flach": true },
           "geometry": {
             "type": "Polygon",
             "coordinates": [[
@@ -124,7 +168,7 @@
         },
         {
           "type": "Feature",
-          "properties": { "tiefe": "4 - 8 m", "farbe": "#1d4ed8" }, // Dunkelblau (tief)
+          "properties": { "tiefe": "4 - 8 m", "farbe": "#1d4ed8", "flach": false },
           "geometry": {
             "type": "Polygon",
             "coordinates": [[
@@ -139,22 +183,19 @@
       ]
     };
 
-    // Tiefenzonen auf der Karte einzeichnen
     L.geoJSON(lippeseeTiefenDaten, {
-      style: function(feature) {
-        return {
-          color: feature.properties.farbe,
-          fillColor: feature.properties.farbe,
-          fillOpacity: 0.35,
-          weight: 2
-        };
-      },
-      onEachFeature: function(feature, layer) {
+      style: (feature) => ({
+        color: feature.properties.farbe,
+        fillColor: feature.properties.farbe,
+        fillOpacity: 0.35,
+        weight: 2
+      }),
+      onEachFeature: (feature, layer) => {
         layer.bindPopup(`Tiefenzone: <b>${feature.properties.tiefe}</b>`);
       }
     }).addTo(map);
 
-    // 3. BOOTS-MARKER & FAHRTENSCHREIBER (TRACK) EINRICHTEN
+    // 3. MARKER, TRACK & STEUERUNG
     const boatIcon = L.divIcon({
       className: 'boat-marker',
       html: '⛵',
@@ -163,28 +204,72 @@
     });
 
     let boatMarker = null;
+    let lastLatLng = null;
     const trackLine = L.polyline([], { color: '#ef4444', weight: 3 }).addTo(map);
     let followBoat = true;
+    let soundEnabled = false;
+    let audioCtx = null;
 
-    // Automatisches Zentrieren pausieren, wenn der Nutzer die Karte manuell verschiebt
-    map.on('dragstart', () => { followBoat = false; });
+    map.on('dragstart', () => {
+      followBoat = false;
+      document.getElementById('btn-center').classList.remove('active');
+    });
 
-    // 4. TIEFE BERECHNEN
+    function zentriereBoot() {
+      followBoat = true;
+      document.getElementById('btn-center').classList.add('active');
+      if (lastLatLng) {
+        map.setView(lastLatLng, 16);
+      }
+    }
+
+    // Browser-Audio für Warnton aktivieren (erfordert Klick vom Nutzer)
+    function toggleTon() {
+      soundEnabled = !soundEnabled;
+      const btn = document.getElementById('btn-sound');
+      if (soundEnabled) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        btn.textContent = "🔊 Warn-Ton: An";
+        btn.classList.add('active');
+      } else {
+        btn.textContent = "🔇 Warn-Ton: Aus";
+        btn.classList.remove('active');
+      }
+    }
+
+    function spieleWarnton() {
+      if (!soundEnabled || !audioCtx) return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(880, audioCtx.currentTime); // 880 Hz Piepton
+      gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.2);
+    }
+
+    // 4. TIEFE & FLACHWASSER-CHECK
     function ermittleTiefe(lat, lon) {
       const bootPosition = turf.point([lon, lat]);
-      let gefundeneTiefe = "Außerhalb";
+      let ergebnis = { tiefe: "Außerhalb", flach: false };
 
       for (const feature of lippeseeTiefenDaten.features) {
         if (turf.booleanPointInPolygon(bootPosition, feature)) {
-          gefundeneTiefe = feature.properties.tiefe;
+          ergebnis = {
+            tiefe: feature.properties.tiefe,
+            flach: feature.properties.flach
+          };
         }
       }
-      return gefundeneTiefe;
+      return ergebnis;
     }
 
     // 5. LIVE-GPS TRACKING
     function startTracking() {
       const statusEl = document.getElementById('status');
+      const depthCard = document.getElementById('depth-card');
 
       if (!("geolocation" in navigator)) {
         statusEl.textContent = "Kein GPS verfügbar.";
@@ -197,27 +282,31 @@
           const lon = position.coords.longitude;
           const speedMs = position.coords.speed || 0;
 
-          // Werte umrechnen & anzeigen
           document.getElementById('speed-knots').textContent = `${(speedMs * 1.94384).toFixed(1)} kn`;
           document.getElementById('speed-kmh').textContent = `${(speedMs * 3.6).toFixed(1)} km/h`;
           document.getElementById('coords').textContent = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-          document.getElementById('depth').textContent = ermittleTiefe(lat, lon);
 
-          // Marker auf der Karte setzen oder aktualisieren
-          const newLatLng = [lat, lon];
-          if (!boatMarker) {
-            boatMarker = L.marker(newLatLng, { icon: boatIcon }).addTo(map);
+          const statusTiefe = ermittleTiefe(lat, lon);
+          document.getElementById('depth').textContent = statusTiefe.tiefe;
+
+          // Warnung auslösen, falls Zone als 'flach: true' markiert ist
+          if (statusTiefe.flach) {
+            depthCard.classList.add('warning');
+            spieleWarnton();
+            if (navigator.vibrate) navigator.vibrate(200);
           } else {
-            boatMarker.setLatLng(newLatLng);
+            depthCard.classList.remove('warning');
           }
 
-          // Gefahrene Linie (Track) verlängern
-          trackLine.addLatLng(newLatLng);
-
-          // Karte auf Boot zentrieren
-          if (followBoat) {
-            map.setView(newLatLng);
+          lastLatLng = [lat, lon];
+          if (!boatMarker) {
+            boatMarker = L.marker(lastLatLng, { icon: boatIcon }).addTo(map);
+          } else {
+            boatMarker.setLatLng(lastLatLng);
           }
+
+          trackLine.addLatLng(lastLatLng);
+          if (followBoat) map.setView(lastLatLng);
 
           statusEl.textContent = `GPS aktiv (±${Math.round(position.coords.accuracy)} m)`;
           statusEl.style.color = "#4ade80";
