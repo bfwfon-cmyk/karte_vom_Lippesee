@@ -9,13 +9,13 @@
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; display: flex; flex-direction: column; height: 100vh; }
-    .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; background: #1e293b; z-index: 1000; }
-    .card { background: #0f172a; border-radius: 8px; padding: 8px; text-align: center; border: 2px solid transparent; }
+    .dashboard { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; padding: 8px; background: #1e293b; z-index: 1000; }
+    .card { background: #0f172a; border-radius: 8px; padding: 6px 4px; text-align: center; border: 2px solid transparent; }
     .card.warning { background: #450a0a; border-color: #ef4444; }
-    .label { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; }
-    .value { font-size: 1.6rem; font-weight: 700; color: #38bdf8; margin: 2px 0; }
+    .label { font-size: 0.65rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
+    .value { font-size: 1.35rem; font-weight: 700; color: #38bdf8; margin: 2px 0; }
     .card.warning .value { color: #fca5a5; }
-    .sub-value { font-size: 0.8rem; color: #cbd5e1; }
+    .sub-value { font-size: 0.75rem; color: #cbd5e1; }
     #map-container { position: relative; flex-grow: 1; background: #1e293b; }
     #map { height: 100%; width: 100%; }
     .controls { position: absolute; bottom: 20px; right: 10px; z-index: 1000; display: flex; flex-direction: column; gap: 6px; }
@@ -23,19 +23,23 @@
     .btn.active { background: #0284c7; border-color: #38bdf8; }
     .btn.warn-btn { border-color: #f59e0b; color: #fde68a; }
     #status { background: #1e293b; font-size: 0.8rem; color: #fbbf24; padding: 8px; text-align: center; }
-    .boat-marker { font-size: 24px; width: 24px; height: 24px; margin-left: -12px; margin-top: -12px; text-align: center; line-height: 24px; }
+    .boat-wrapper { width: 32px; height: 32px; margin-left: -16px; margin-top: -16px; display: flex; align-items: center; justify-content: center; }
+    .boat-arrow { width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 24px solid #38bdf8; filter: drop-shadow(0 0 3px #000); transform-origin: center 14px; transition: transform 0.3s linear; }
   </style>
-</head>
-
-<body>
+  <body>
   <div class="dashboard">
     <div class="card">
-      <div class="label">Geschwindigkeit</div>
+      <div class="label">Speed</div>
       <div class="value" id="speed-kn">0.0 kn</div>
       <div class="sub-value" id="speed-kmh">0.0 km/h</div>
     </div>
+    <div class="card">
+      <div class="label">Kurs (COG)</div>
+      <div class="value" id="course">---°</div>
+      <div class="sub-value" id="compass-dir">--</div>
+    </div>
     <div class="card" id="depth-card">
-      <div class="label">Geschätzte Tiefe</div>
+      <div class="label">Tiefe</div>
       <div class="value" id="depth">-- m</div>
       <div class="sub-value" id="coords">Bereit</div>
     </div>
@@ -69,6 +73,19 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
+    function berechneKurs(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
+      const dLon = toRad(lon2 - lon1);
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+      return (Math.round(toDeg(Math.atan2(y, x))) + 360) % 360;
+    }
+
+    function himmelsrichtung(grad) {
+      const dirs = ["N", "NNO", "NO", "ONO", "O", "OSO", "SO", "SSO", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+      return dirs[Math.round(grad / 22.5) % 16];
+    }
+
     try {
       if (typeof L === 'undefined') throw new Error("leaflet.js fehlt im GitHub-Ordner.");
 
@@ -86,8 +103,7 @@
       L.polygon(zoneTief.map(c => [c[1], c[0]]), { color: '#1e3a8a', fillOpacity: 0.35, weight: 2 }).addTo(map);
       L.polygon(inselWest.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel West").addTo(map);
       L.polygon(inselOst.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel Ost").addTo(map);
-
-      let eigeneUntiefen = JSON.parse(localStorage.getItem('lippesee_untiefen') || '[]');
+	        let eigeneUntiefen = JSON.parse(localStorage.getItem('lippesee_untiefen') || '[]');
       const untiefenLayer = L.layerGroup().addTo(map);
 
       function zeichneUntiefen() {
@@ -105,8 +121,8 @@
       };
       zeichneUntiefen();
 
-      const boatIcon = L.divIcon({ className: 'boat-marker', html: '⛵' });
-      let marker = null, lastPos = null, follow = true, sound = false, audioCtx = null, demoTimer = null;
+      const boatIcon = L.divIcon({ className: 'boat-wrapper', html: '<div class="boat-arrow" id="boat-arrow"></div>' });
+      let marker = null, lastPos = null, lastHeading = null, follow = true, sound = false, audioCtx = null, demoTimer = null;
       const track = L.polyline([], { color: '#ef4444', weight: 3 }).addTo(map);
 
       map.on('dragstart', function() { follow = false; document.getElementById('btn-center').classList.remove('active'); });
@@ -132,10 +148,32 @@
         o.frequency.value = 880; g.gain.value = 0.1; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.15);
       }
 
-      function updatePos(lat, lon, spd, msg) {
+      function updateHeadingDisplay(deg) {
+        if (deg === null || isNaN(deg)) return;
+        const grad = Math.round(deg) % 360;
+        lastHeading = grad;
+        document.getElementById('course').textContent = String(grad).padStart(3, '0') + "°";
+        document.getElementById('compass-dir').textContent = himmelsrichtung(grad);
+        const arrow = document.getElementById('boat-arrow');
+        if (arrow) arrow.style.transform = `rotate(${grad}deg)`;
+      }
+
+      window.addEventListener('deviceorientation', function(e) {
+        if (demoTimer) return;
+        let compass = e.webkitCompassHeading || (e.alpha !== null ? (360 - e.alpha) % 360 : null);
+        if (compass !== null && lastHeading === null) updateHeadingDisplay(compass);
+      });
+
+      function updatePos(lat, lon, spd, heading, msg) {
         document.getElementById('speed-kn').textContent = (spd * 1.94384).toFixed(1) + " kn";
         document.getElementById('speed-kmh').textContent = (spd * 3.6).toFixed(1) + " km/h";
         document.getElementById('coords').textContent = lat.toFixed(4) + ", " + lon.toFixed(4);
+
+        let kurs = heading;
+        if ((kurs === null || isNaN(kurs)) && lastPos && abstandMeter(lastPos[0], lastPos[1], lat, lon) > 2) {
+          kurs = berechneKurs(lastPos[0], lastPos[1], lat, lon);
+        }
+        if (kurs !== null && !isNaN(kurs)) updateHeadingDisplay(kurs);
 
         let tiefe = "Ufer / Land", flach = false;
         if (punktInPolygon(lon, lat, zoneFlach)) { tiefe = "1 - 2,5 m"; flach = true; }
@@ -152,8 +190,12 @@
         if (flach) { piep(); if (navigator.vibrate) navigator.vibrate(200); }
 
         lastPos = [lat, lon];
-        if (!marker) marker = L.marker(lastPos, { icon: boatIcon }).addTo(map);
-        else marker.setLatLng(lastPos);
+        if (!marker) {
+          marker = L.marker(lastPos, { icon: boatIcon }).addTo(map);
+          if (lastHeading !== null) updateHeadingDisplay(lastHeading);
+        } else {
+          marker.setLatLng(lastPos);
+        }
 
         track.addLatLng(lastPos);
         if (follow) map.setView(lastPos);
@@ -167,18 +209,21 @@
         }
         this.textContent = "⏹ Demo stoppen"; this.classList.add('active'); track.setLatLngs([]);
         let lat = 51.7560, lon = 8.6685;
-        updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
+        updatePos(lat, lon, 2.5, 90, "Demo-Fahrt auf dem Lippesee...");
         demoTimer = setInterval(function() {
-          lon += 0.00045;
-          if (lon > 8.6875) { lon = 8.6685; track.setLatLngs([]); }
-          updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
+          const nextLat = lat + (Math.sin(lon * 500) * 0.00008);
+          const nextLon = lon + 0.00045;
+          const kurs = berechneKurs(lat, lon, nextLat, nextLon);
+          lat = nextLat; lon = nextLon;
+          if (lon > 8.6875) { lat = 51.7560; lon = 8.6685; track.setLatLngs([]); }
+          updatePos(lat, lon, 2.5, kurs, "Demo-Fahrt auf dem Lippesee...");
         }, 1000);
       });
 
       statusEl.textContent = "Karte bereit – suche GPS (oder Demo drücken)...";
       if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(
-          function(p) { if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)"); },
+          function(p) { if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, p.coords.heading, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)"); },
           function(e) { if (!demoTimer) { statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'"; statusEl.style.color = "#fbbf24"; } },
           { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
         );
