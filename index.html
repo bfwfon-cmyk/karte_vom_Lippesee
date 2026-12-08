@@ -4,9 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Lippesee Boot-Tacho</title>
-  <link rel="stylesheet" href="https://jsdelivr.net" />
-  <script src="https://jsdelivr.net"></script>
-  <script src="https://jsdelivr.net"></script>
+  <link rel="stylesheet" href="leaflet.css" />
+  <script src="leaflet.js"></script>
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; display: flex; flex-direction: column; height: 100vh; }
@@ -44,64 +43,42 @@
     <div class="controls">
       <button class="btn active" id="btn-center">🎯 Zentrieren</button>
       <button class="btn" id="btn-sound">🔇 Ton: Aus</button>
-      <button class="btn" id="btn-demo">🚤 Demos starten</button>
+      <button class="btn" id="btn-demo">🚤 Demo starten</button>
     </div>
   </div>
-  <div id="status">App gestartet – warte auf Karte & GPS...</div>
+  <div id="status">App gestartet...</div>
 
   <script>
     const statusEl = document.getElementById('status');
 
-    window.onerror = function(msg, url, line) {
-      statusEl.textContent = "Fehler in Zeile " + line + ": " + msg;
-      statusEl.style.color = "#f87171";
-    };
+    // Eingebaute Punkt-in-Polygon-Prüfung (ersetzt Turf.js komplett)
+    function punktInPolygon(lon, lat, poly) {
+      let inside = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const xi = poly[i][0], yi = poly[i][1];
+        const xj = poly[j][0], yj = poly[j][1];
+        const intersect = ((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi);
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    }
 
     try {
       if (typeof L === 'undefined') {
-        throw new Error("Karten-Bibliothek (Leaflet) konnte nicht geladen werden.");
+        throw new Error("leaflet.js fehlt im GitHub-Ordner.");
       }
 
       const map = L.map('map').setView([51.7505, 8.7070], 15);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
 
-      const poly1 = {
-        type: "Feature",
-        properties: { tiefe: "1 - 3 m", farbe: "#38bdf8", flach: true },
-        geometry: {
-          type: "Polygon",
-          coordinates: [[[8.698, 51.745], [8.716, 51.745], [8.716, 51.755], [8.698, 51.755], [8.698, 51.745]]]
-        }
-      };
+      const zoneFlach = [[8.698, 51.745], [8.716, 51.745], [8.716, 51.755], [8.698, 51.755]];
+      const zoneTief = [[8.702, 51.748], [8.712, 51.748], [8.712, 51.7525], [8.702, 51.7525]];
 
-      const poly2 = {
-        type: "Feature",
-        properties: { tiefe: "4 - 8 m", farbe: "#1d4ed8", flach: false },
-        geometry: {
-          type: "Polygon",
-          coordinates: [[[8.702, 51.748], [8.712, 51.748], [8.712, 51.7525], [8.702, 51.7525], [8.702, 51.748]]]
-        }
-      };
+      L.polygon(zoneFlach.map(c => [c[1], c[0]]), { color: '#38bdf8', fillOpacity: 0.35, weight: 2 }).addTo(map);
+      L.polygon(zoneTief.map(c => [c[1], c[0]]), { color: '#1d4ed8', fillOpacity: 0.35, weight: 2 }).addTo(map);
 
-      const tiefenDaten = { type: "FeatureCollection", features: [poly1, poly2] };
-
-      L.geoJSON(tiefenDaten, {
-        style: function(f) {
-          return { color: f.properties.farbe, fillColor: f.properties.farbe, fillOpacity: 0.35, weight: 2 };
-        }
-      }).addTo(map);
-
-      const boatIcon = L.divIcon({
-        className: 'boat-marker',
-        html: '⛵'
-      });
-
-      let marker = null;
-      let lastPos = null;
-      let follow = true;
-      let sound = false;
-      let audioCtx = null;
-      let demoTimer = null;
+      const boatIcon = L.divIcon({ className: 'boat-marker', html: '⛵' });
+      let marker = null, lastPos = null, follow = true, sound = false, audioCtx = null, demoTimer = null;
       const track = L.polyline([], { color: '#ef4444', weight: 3 }).addTo(map);
 
       map.on('dragstart', function() {
@@ -124,14 +101,9 @@
 
       function piep() {
         if (!sound || !audioCtx) return;
-        const o = audioCtx.createOscillator();
-        const g = audioCtx.createGain();
-        o.frequency.value = 880;
-        g.gain.value = 0.1;
-        o.connect(g);
-        g.connect(audioCtx.destination);
-        o.start();
-        o.stop(audioCtx.currentTime + 0.15);
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = 880; g.gain.value = 0.1; o.connect(g); g.connect(audioCtx.destination);
+        o.start(); o.stop(audioCtx.currentTime + 0.15);
       }
 
       function updatePos(lat, lon, spd, msg) {
@@ -139,29 +111,16 @@
         document.getElementById('speed-kmh').textContent = (spd * 3.6).toFixed(1) + " km/h";
         document.getElementById('coords').textContent = lat.toFixed(4) + ", " + lon.toFixed(4);
 
-        let info = { tiefe: "Außerhalb", flach: false };
-        if (typeof turf !== 'undefined') {
-          const pt = turf.point([lon, lat]);
-          for (let i = 0; i < tiefenDaten.features.length; i++) {
-            if (turf.booleanPointInPolygon(pt, tiefenDaten.features[i])) {
-              info = tiefenDaten.features[i].properties;
-            }
-          }
-        }
+        let tiefe = "Außerhalb", flach = false;
+        if (punktInPolygon(lon, lat, zoneFlach)) { tiefe = "1 - 3 m"; flach = true; }
+        if (punktInPolygon(lon, lat, zoneTief)) { tiefe = "4 - 8 m"; flach = false; }
 
-        document.getElementById('depth').textContent = info.tiefe;
-        document.getElementById('depth-card').classList.toggle('warning', info.flach);
-        if (info.flach) {
-          piep();
-          if (navigator.vibrate) navigator.vibrate(200);
-        }
+        document.getElementById('depth').textContent = tiefe;
+        document.getElementById('depth-card').classList.toggle('warning', flach);
+        if (flach) { piep(); if (navigator.vibrate) navigator.vibrate(200); }
 
         lastPos = [lat, lon];
-        if (!marker) {
-          marker = L.marker(lastPos, { icon: boatIcon }).addTo(map);
-        } else {
-          marker.setLatLng(lastPos);
-        }
+        if (!marker) marker = L.marker(lastPos, { icon: boatIcon }).addTo(map); else marker.setLatLng(lastPos);
         track.addLatLng(lastPos);
         if (follow) map.setView(lastPos);
 
@@ -180,12 +139,10 @@
         }
         this.textContent = "⏹ Demo stoppen";
         this.classList.add('active');
-        let lat = 51.7465;
-        let lon = 8.7000;
+        let lat = 51.7465, lon = 8.7000;
         updatePos(lat, lon, 2.5, "Demo-Fahrt läuft...");
         demoTimer = setInterval(function() {
-          lat += 0.0002;
-          lon += 0.0004;
+          lat += 0.0002; lon += 0.0004;
           if (lon > 8.715) { lat = 51.7465; lon = 8.7000; }
           updatePos(lat, lon, 2.5, "Demo-Fahrt läuft...");
         }, 1000);
@@ -195,17 +152,8 @@
 
       if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(
-          function(p) {
-            if (!demoTimer) {
-              updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)");
-            }
-          },
-          function(e) {
-            if (!demoTimer) {
-              statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'";
-              statusEl.style.color = "#fbbf24";
-            }
-          },
+          function(p) { if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)"); },
+          function(e) { if (!demoTimer) { statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'"; statusEl.style.color = "#fbbf24"; } },
           { enableHighAccuracy: false, maximumAge: 5000, timeout: 15000 }
         );
       }
@@ -216,3 +164,4 @@
   </script>
 </body>
 </html>
+
