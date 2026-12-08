@@ -51,7 +51,6 @@
   <script>
     const statusEl = document.getElementById('status');
 
-    // Eingebaute Punkt-in-Polygon-Prüfung (ersetzt Turf.js komplett)
     function punktInPolygon(lon, lat, poly) {
       let inside = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -68,11 +67,23 @@
         throw new Error("leaflet.js fehlt im GitHub-Ordner.");
       }
 
-      const map = L.map('map').setView([51.7505, 8.7070], 15);
+      // Korrekte Koordinaten: Lippesee (Paderborn-Sande)
+      const map = L.map('map').setView([51.7559, 8.6783], 15);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
 
-      const zoneFlach = [[8.698, 51.745], [8.716, 51.745], [8.716, 51.755], [8.698, 51.755]];
-      const zoneTief = [[8.702, 51.748], [8.712, 51.748], [8.712, 51.7525], [8.702, 51.7525]];
+      // Beispiel-Zonen direkt auf dem Lippesee [Längengrad (lon), Breitengrad (lat)]
+      const zoneFlach = [
+        [8.6675, 51.7515],
+        [8.6885, 51.7515],
+        [8.6885, 51.7600],
+        [8.6675, 51.7600]
+      ];
+      const zoneTief = [
+        [8.6725, 51.7540],
+        [8.6835, 51.7540],
+        [8.6835, 51.7580],
+        [8.6725, 51.7580]
+      ];
 
       L.polygon(zoneFlach.map(c => [c[1], c[0]]), { color: '#38bdf8', fillOpacity: 0.35, weight: 2 }).addTo(map);
       L.polygon(zoneTief.map(c => [c[1], c[0]]), { color: '#1d4ed8', fillOpacity: 0.35, weight: 2 }).addTo(map);
@@ -102,8 +113,12 @@
       function piep() {
         if (!sound || !audioCtx) return;
         const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.frequency.value = 880; g.gain.value = 0.1; o.connect(g); g.connect(audioCtx.destination);
-        o.start(); o.stop(audioCtx.currentTime + 0.15);
+        o.frequency.value = 880;
+        g.gain.value = 0.1;
+        o.connect(g);
+        g.connect(audioCtx.destination);
+        o.start();
+        o.stop(audioCtx.currentTime + 0.15);
       }
 
       function updatePos(lat, lon, spd, msg) {
@@ -120,14 +135,16 @@
         if (flach) { piep(); if (navigator.vibrate) navigator.vibrate(200); }
 
         lastPos = [lat, lon];
-        if (!marker) marker = L.marker(lastPos, { icon: boatIcon }).addTo(map); else marker.setLatLng(lastPos);
+        if (!marker) marker = L.marker(lastPos, { icon: boatIcon }).addTo(map);
+        else marker.setLatLng(lastPos);
+
         track.addLatLng(lastPos);
         if (follow) map.setView(lastPos);
-
         statusEl.textContent = msg;
         statusEl.style.color = "#4ade80";
       }
 
+      // Demo-Fahrt quer über den Lippesee (von West nach Ost)
       document.getElementById('btn-demo').addEventListener('click', function() {
         if (demoTimer) {
           clearInterval(demoTimer);
@@ -139,22 +156,34 @@
         }
         this.textContent = "⏹ Demo stoppen";
         this.classList.add('active');
-        let lat = 51.7465, lon = 8.7000;
-        updatePos(lat, lon, 2.5, "Demo-Fahrt läuft...");
+        track.setLatLngs([]); // Alte Demo-Spur zurücksetzen
+        let lat = 51.7555, lon = 8.6700;
+        updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
         demoTimer = setInterval(function() {
-          lat += 0.0002; lon += 0.0004;
-          if (lon > 8.715) { lat = 51.7465; lon = 8.7000; }
-          updatePos(lat, lon, 2.5, "Demo-Fahrt läuft...");
+          lat += 0.00005;
+          lon += 0.0004;
+          if (lon > 8.6865) {
+            lat = 51.7555;
+            lon = 8.6700;
+            track.setLatLngs([]);
+          }
+          updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
         }, 1000);
       });
 
       statusEl.textContent = "Karte bereit – suche GPS (oder Demo drücken)...";
-
       if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(
-          function(p) { if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)"); },
-          function(e) { if (!demoTimer) { statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'"; statusEl.style.color = "#fbbf24"; } },
-          { enableHighAccuracy: false, maximumAge: 5000, timeout: 15000 }
+          function(p) {
+            if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)");
+          },
+          function(e) {
+            if (!demoTimer) {
+              statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'";
+              statusEl.style.color = "#fbbf24";
+            }
+          },
+          { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
         );
       }
     } catch (err) {
@@ -164,4 +193,3 @@
   </script>
 </body>
 </html>
-
