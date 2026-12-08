@@ -19,12 +19,14 @@
     #map-container { position: relative; flex-grow: 1; background: #1e293b; }
     #map { height: 100%; width: 100%; }
     .controls { position: absolute; bottom: 20px; right: 10px; z-index: 1000; display: flex; flex-direction: column; gap: 6px; }
-    .btn { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 10px 14px; font-size: 0.9rem; cursor: pointer; }
+    .btn { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 10px 14px; font-size: 0.9rem; cursor: pointer; text-align: left; }
     .btn.active { background: #0284c7; border-color: #38bdf8; }
+    .btn.warn-btn { border-color: #f59e0b; color: #fde68a; }
     #status { background: #1e293b; font-size: 0.8rem; color: #fbbf24; padding: 8px; text-align: center; }
     .boat-marker { font-size: 24px; width: 24px; height: 24px; margin-left: -12px; margin-top: -12px; text-align: center; line-height: 24px; }
   </style>
 </head>
+
 <body>
   <div class="dashboard">
     <div class="card">
@@ -33,7 +35,7 @@
       <div class="sub-value" id="speed-kmh">0.0 km/h</div>
     </div>
     <div class="card" id="depth-card">
-      <div class="label">Wassertiefe</div>
+      <div class="label">Geschätzte Tiefe</div>
       <div class="value" id="depth">-- m</div>
       <div class="sub-value" id="coords">Bereit</div>
     </div>
@@ -43,6 +45,7 @@
     <div class="controls">
       <button class="btn active" id="btn-center">🎯 Zentrieren</button>
       <button class="btn" id="btn-sound">🔇 Ton: Aus</button>
+      <button class="btn warn-btn" id="btn-mark">📍 Untiefe merken</button>
       <button class="btn" id="btn-demo">🚤 Demo starten</button>
     </div>
   </div>
@@ -54,55 +57,60 @@
     function punktInPolygon(lon, lat, poly) {
       let inside = false;
       for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-        const xi = poly[i][0], yi = poly[i][1];
-        const xj = poly[j][0], yj = poly[j][1];
-        const intersect = ((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi);
-        if (intersect) inside = !inside;
+        const xi = poly[i][0], yi = poly[i][1], xj = poly[j][0], yj = poly[j][1];
+        if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
       }
       return inside;
     }
 
-    try {
-      if (typeof L === 'undefined') {
-        throw new Error("leaflet.js fehlt im GitHub-Ordner.");
-      }
+    function abstandMeter(lat1, lon1, lat2, lon2) {
+      const R = 6371000, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
 
-      // Korrekte Koordinaten: Lippesee (Paderborn-Sande)
+    try {
+      if (typeof L === 'undefined') throw new Error("leaflet.js fehlt im GitHub-Ordner.");
+
       const map = L.map('map').setView([51.7559, 8.6783], 15);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
 
-      // Beispiel-Zonen direkt auf dem Lippesee [Längengrad (lon), Breitengrad (lat)]
-      const zoneFlach = [
-        [8.6675, 51.7515],
-        [8.6885, 51.7515],
-        [8.6885, 51.7600],
-        [8.6675, 51.7600]
-      ];
-      const zoneTief = [
-        [8.6725, 51.7540],
-        [8.6835, 51.7540],
-        [8.6835, 51.7580],
-        [8.6725, 51.7580]
-      ];
+      const zoneFlach = [[8.6655, 51.7510], [8.6905, 51.7510], [8.6915, 51.7565], [8.6865, 51.7608], [8.6710, 51.7605], [8.6650, 51.7560]];
+      const zoneMittel = [[8.6685, 51.7525], [8.6875, 51.7525], [8.6880, 51.7565], [8.6840, 51.7592], [8.6725, 51.7590], [8.6680, 51.7558]];
+      const zoneTief = [[8.6715, 51.7538], [8.6845, 51.7538], [8.6845, 51.7575], [8.6715, 51.7575]];
+      const inselWest = [[8.6710, 51.7552], [8.6738, 51.7552], [8.6738, 51.7572], [8.6710, 51.7572]];
+      const inselOst = [[8.6815, 51.7542], [8.6842, 51.7542], [8.6842, 51.7562], [8.6815, 51.7562]];
 
-      L.polygon(zoneFlach.map(c => [c[1], c[0]]), { color: '#38bdf8', fillOpacity: 0.35, weight: 2 }).addTo(map);
-      L.polygon(zoneTief.map(c => [c[1], c[0]]), { color: '#1d4ed8', fillOpacity: 0.35, weight: 2 }).addTo(map);
+      L.polygon(zoneFlach.map(c => [c[1], c[0]]), { color: '#38bdf8', fillOpacity: 0.2, weight: 1 }).addTo(map);
+      L.polygon(zoneMittel.map(c => [c[1], c[0]]), { color: '#0284c7', fillOpacity: 0.25, weight: 1 }).addTo(map);
+      L.polygon(zoneTief.map(c => [c[1], c[0]]), { color: '#1e3a8a', fillOpacity: 0.35, weight: 2 }).addTo(map);
+      L.polygon(inselWest.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel West").addTo(map);
+      L.polygon(inselOst.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel Ost").addTo(map);
+
+      let eigeneUntiefen = JSON.parse(localStorage.getItem('lippesee_untiefen') || '[]');
+      const untiefenLayer = L.layerGroup().addTo(map);
+
+      function zeichneUntiefen() {
+        untiefenLayer.clearLayers();
+        eigeneUntiefen.forEach((u, idx) => {
+          L.circle([u.lat, u.lon], { radius: 25, color: '#f59e0b', fillColor: '#f59e0b', fillOpacity: 0.4 })
+            .bindPopup('<b>Eigene Untiefe #' + (idx + 1) + '</b><br><button onclick="loescheUntiefe(' + idx + ')">Löschen</button>')
+            .addTo(untiefenLayer);
+        });
+      }
+      window.loescheUntiefe = function(idx) {
+        eigeneUntiefen.splice(idx, 1);
+        localStorage.setItem('lippesee_untiefen', JSON.stringify(eigeneUntiefen));
+        zeichneUntiefen();
+      };
+      zeichneUntiefen();
 
       const boatIcon = L.divIcon({ className: 'boat-marker', html: '⛵' });
       let marker = null, lastPos = null, follow = true, sound = false, audioCtx = null, demoTimer = null;
       const track = L.polyline([], { color: '#ef4444', weight: 3 }).addTo(map);
 
-      map.on('dragstart', function() {
-        follow = false;
-        document.getElementById('btn-center').classList.remove('active');
-      });
-
-      document.getElementById('btn-center').addEventListener('click', function() {
-        follow = true;
-        this.classList.add('active');
-        if (lastPos) map.setView(lastPos, 16);
-      });
-
+      map.on('dragstart', function() { follow = false; document.getElementById('btn-center').classList.remove('active'); });
+      document.getElementById('btn-center').addEventListener('click', function() { follow = true; this.classList.add('active'); if (lastPos) map.setView(lastPos, 16); });
       document.getElementById('btn-sound').addEventListener('click', function() {
         sound = !sound;
         if (sound && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -110,15 +118,18 @@
         this.classList.toggle('active', sound);
       });
 
+      document.getElementById('btn-mark').addEventListener('click', function() {
+        if (!lastPos) { alert("Noch keine Position vorhanden."); return; }
+        eigeneUntiefen.push({ lat: lastPos[0], lon: lastPos[1] });
+        localStorage.setItem('lippesee_untiefen', JSON.stringify(eigeneUntiefen));
+        zeichneUntiefen();
+        statusEl.textContent = "Untiefe gespeichert!";
+      });
+
       function piep() {
         if (!sound || !audioCtx) return;
         const o = audioCtx.createOscillator(), g = audioCtx.createGain();
-        o.frequency.value = 880;
-        g.gain.value = 0.1;
-        o.connect(g);
-        g.connect(audioCtx.destination);
-        o.start();
-        o.stop(audioCtx.currentTime + 0.15);
+        o.frequency.value = 880; g.gain.value = 0.1; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.15);
       }
 
       function updatePos(lat, lon, spd, msg) {
@@ -126,9 +137,15 @@
         document.getElementById('speed-kmh').textContent = (spd * 3.6).toFixed(1) + " km/h";
         document.getElementById('coords').textContent = lat.toFixed(4) + ", " + lon.toFixed(4);
 
-        let tiefe = "Außerhalb", flach = false;
-        if (punktInPolygon(lon, lat, zoneFlach)) { tiefe = "1 - 3 m"; flach = true; }
-        if (punktInPolygon(lon, lat, zoneTief)) { tiefe = "4 - 8 m"; flach = false; }
+        let tiefe = "Ufer / Land", flach = false;
+        if (punktInPolygon(lon, lat, zoneFlach)) { tiefe = "1 - 2,5 m"; flach = true; }
+        if (punktInPolygon(lon, lat, zoneMittel)) { tiefe = "3 - 5 m"; flach = false; }
+        if (punktInPolygon(lon, lat, zoneTief)) { tiefe = "5 - 8 m"; flach = false; }
+        if (punktInPolygon(lon, lat, inselWest) || punktInPolygon(lon, lat, inselOst)) { tiefe = "< 1,5 m (Insel!)"; flach = true; }
+
+        for (const u of eigeneUntiefen) {
+          if (abstandMeter(lat, lon, u.lat, u.lon) <= 25) { tiefe = "Markierte Untiefe!"; flach = true; break; }
+        }
 
         document.getElementById('depth').textContent = tiefe;
         document.getElementById('depth-card').classList.toggle('warning', flach);
@@ -144,29 +161,16 @@
         statusEl.style.color = "#4ade80";
       }
 
-      // Demo-Fahrt quer über den Lippesee (von West nach Ost)
       document.getElementById('btn-demo').addEventListener('click', function() {
         if (demoTimer) {
-          clearInterval(demoTimer);
-          demoTimer = null;
-          this.textContent = "🚤 Demo starten";
-          this.classList.remove('active');
-          statusEl.textContent = "Demo gestoppt.";
-          return;
+          clearInterval(demoTimer); demoTimer = null; this.textContent = "🚤 Demo starten"; this.classList.remove('active'); statusEl.textContent = "Demo gestoppt."; return;
         }
-        this.textContent = "⏹ Demo stoppen";
-        this.classList.add('active');
-        track.setLatLngs([]); // Alte Demo-Spur zurücksetzen
-        let lat = 51.7555, lon = 8.6700;
+        this.textContent = "⏹ Demo stoppen"; this.classList.add('active'); track.setLatLngs([]);
+        let lat = 51.7560, lon = 8.6685;
         updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
         demoTimer = setInterval(function() {
-          lat += 0.00005;
-          lon += 0.0004;
-          if (lon > 8.6865) {
-            lat = 51.7555;
-            lon = 8.6700;
-            track.setLatLngs([]);
-          }
+          lon += 0.00045;
+          if (lon > 8.6875) { lon = 8.6685; track.setLatLngs([]); }
           updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
         }, 1000);
       });
@@ -174,15 +178,8 @@
       statusEl.textContent = "Karte bereit – suche GPS (oder Demo drücken)...";
       if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(
-          function(p) {
-            if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)");
-          },
-          function(e) {
-            if (!demoTimer) {
-              statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'";
-              statusEl.style.color = "#fbbf24";
-            }
-          },
+          function(p) { if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)"); },
+          function(e) { if (!demoTimer) { statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'"; statusEl.style.color = "#fbbf24"; } },
           { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
         );
       }
