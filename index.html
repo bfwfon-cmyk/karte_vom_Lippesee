@@ -179,7 +179,7 @@
         if (punktInPolygon(lon, lat, zoneFlach)) { tiefe = "1 - 2,5 m"; flach = true; }
         if (punktInPolygon(lon, lat, zoneMittel)) { tiefe = "3 - 5 m"; flach = false; }
         if (punktInPolygon(lon, lat, zoneTief)) { tiefe = "5 - 8 m"; flach = false; }
-        if (punktInPolygon(lon, lat, inselWest) || punktInPolygon(lon, lat, inselOst)) { tiefe = "< 1,5 m (Insel!)"; flach = true; }
+        if (punktInPolygon(lon, lat, inselWest) || punktInPolygon(lon, lat, inselOst)) { tiefe = "< 1,5 m (wird knapp!)"; flach = true; }
 
         for (const u of eigeneUntiefen) {
           if (abstandMeter(lat, lon, u.lat, u.lon) <= 25) { tiefe = "Markierte Untiefe!"; flach = true; break; }
