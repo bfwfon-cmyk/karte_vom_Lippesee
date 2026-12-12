@@ -143,7 +143,7 @@
 
       map.on('dragstart', function() { follow = false; document.getElementById('btn-center').classList.remove('active'); });
       document.getElementById('btn-center').addEventListener('click', function() { follow = true; this.classList.add('active'); if (lastPos) map.setView(lastPos, 16); });
-      document.getElementById('btn-sound').addEventListener('click', function() {
+	  document.getElementById('btn-sound').addEventListener('click', function() {
         sound = !sound;
         if (sound && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         this.textContent = sound ? "🔊 Ton: An" : "🔇 Ton: Aus";
@@ -158,14 +158,44 @@
         statusEl.textContent = "Untiefe gespeichert!";
       });
 
-      document.getElementById('btn-track').addEventListener('click', function() {
+      // --- NEU: Wake Lock Logik ---
+      let wakeLock = null;
+
+      async function wakeLockAktivieren() {
+        if ('wakeLock' in navigator) {
+          try {
+            wakeLock = await navigator.wakeLock.request('screen');
+          } catch (err) {
+            console.warn("Wake Lock konnte nicht aktiviert werden:", err);
+          }
+        }
+      }
+
+      function wakeLockFreigeben() {
+        if (wakeLock !== null) {
+          wakeLock.release().then(() => { wakeLock = null; });
+        }
+      }
+
+      // Falls man kurz die App wechselt, Wake Lock bei Rückkehr wieder aktivieren
+      document.addEventListener('visibilitychange', () => {
+        if (wakeLock !== null && document.visibilityState === 'visible' && isRecording) {
+          wakeLockAktivieren();
+        }
+      });
+      // ----------------------------
+
+      document.getElementById('btn-track').addEventListener('click', async function() {
         isRecording = !isRecording;
         if (isRecording) {
           totalMeters = 0; lastTrackPos = null; track.setLatLngs([]); updateDistanceDisplay();
           this.textContent = "⏹ Törn stoppen"; this.classList.add('recording');
           if (lastPos) { lastTrackPos = lastPos; track.addLatLng(lastPos); }
-          statusEl.textContent = "Törn-Aufzeichnung gestartet.";
+          
+          await wakeLockAktivieren();
+          statusEl.textContent = wakeLock ? "Törn gestartet ☀️ (Bildschirm bleibt an)" : "Törn-Aufzeichnung gestartet.";
         } else {
+          wakeLockFreigeben();
           this.textContent = "🔴 Törn starten"; this.classList.remove('recording');
           statusEl.textContent = `Törn beendet – Gesamtlänge: ${(totalMeters / 1852).toFixed(2)} nm`;
         }
@@ -238,7 +268,8 @@
         }
 
         if (follow) map.setView(lastPos);
-        statusEl.textContent = isRecording ? `Aufzeichnung läuft • ${msg}` : msg;
+        const lockInfo = wakeLock ? " • ☀️" : "";
+        statusEl.textContent = isRecording ? `Aufzeichnung läuft${lockInfo} • ${msg}` : msg;
         statusEl.style.color = "#4ade80";
       }
 
@@ -259,5 +290,3 @@
   </script>
 </body>
 </html>
-
-
