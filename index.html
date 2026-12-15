@@ -2518,9 +2518,7 @@
               [8.682935958422245, 51.75606699409174]
 			];
 			
-     //const inselWest = [[8.6710, 51.7552], [8.6738, 51.7552], [8.6738, 51.7572], [8.6710, 51.7572]];
-      //const inselOst1 = [[8.6815, 51.7542], [8.6842, 51.7542], [8.6842, 51.7562], [8.6815, 51.7562]];
-	  const inselOst1 = [
+  	  const inselOst1 = [
 	  
               [8.6811141753893, 51.75818514788903],
               [8.681120873225751, 51.75818645963581],
@@ -2696,9 +2694,9 @@
       L.polygon(zoneFlach.map(c => [c[1], c[0]]), { color: '#38bdf8', fillOpacity: 0.2, weight: 1 }).addTo(map);
       L.polygon(zoneMittel.map(c => [c[1], c[0]]), { color: '#0284c7', fillOpacity: 0.25, weight: 1 }).addTo(map);
       L.polygon(zoneTief.map(c => [c[1], c[0]]), { color: '#1e3a8a', fillOpacity: 0.35, weight: 2 }).addTo(map);
-      L.polygon(inselWest.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel West").addTo(map);
+      L.polygon(inselWest.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel Ost2").addTo(map);
       L.polygon(inselOst1.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel Ost1").addTo(map);
-	  L.polygon(inselOst2.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel Ost2").addTo(map);
+	  L.polygon(inselOst2.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel West").addTo(map);
 
       let eigeneUntiefen = JSON.parse(localStorage.getItem('lippesee_untiefen') || '[]');
       const untiefenLayer = L.layerGroup().addTo(map);
