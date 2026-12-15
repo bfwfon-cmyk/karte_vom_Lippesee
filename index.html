@@ -9,44 +9,33 @@
   <style>
     * { box-sizing: border-box; }
     body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; display: flex; flex-direction: column; height: 100vh; }
-    .dashboard { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px; background: #1e293b; z-index: 1000; }
-    .card { background: #0f172a; border-radius: 8px; padding: 6px 4px; text-align: center; border: 2px solid transparent; }
+    .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 10px; background: #1e293b; z-index: 1000; }
+    .card { background: #0f172a; border-radius: 8px; padding: 8px; text-align: center; border: 2px solid transparent; }
     .card.warning { background: #450a0a; border-color: #ef4444; }
-    .label { font-size: 0.65rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
-    .value { font-size: 1.2rem; font-weight: 700; color: #38bdf8; margin: 2px 0; }
+    .label { font-size: 0.7rem; color: #94a3b8; text-transform: uppercase; }
+    .value { font-size: 1.6rem; font-weight: 700; color: #38bdf8; margin: 2px 0; }
     .card.warning .value { color: #fca5a5; }
-    .sub-value { font-size: 0.7rem; color: #cbd5e1; }
+    .sub-value { font-size: 0.8rem; color: #cbd5e1; }
     #map-container { position: relative; flex-grow: 1; background: #1e293b; }
     #map { height: 100%; width: 100%; }
     .controls { position: absolute; bottom: 20px; right: 10px; z-index: 1000; display: flex; flex-direction: column; gap: 6px; }
     .btn { background: #1e293b; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 10px 14px; font-size: 0.9rem; cursor: pointer; text-align: left; }
     .btn.active { background: #0284c7; border-color: #38bdf8; }
-    .btn.recording { background: #991b1b; border-color: #ef4444; }
     .btn.warn-btn { border-color: #f59e0b; color: #fde68a; }
     #status { background: #1e293b; font-size: 0.8rem; color: #fbbf24; padding: 8px; text-align: center; }
-    .boat-wrapper { width: 32px; height: 32px; margin-left: -16px; margin-top: -16px; display: flex; align-items: center; justify-content: center; }
-    .boat-arrow { width: 0; height: 0; border-left: 9px solid transparent; border-right: 9px solid transparent; border-bottom: 24px solid #38bdf8; filter: drop-shadow(0 0 3px #000); transform-origin: center 14px; transition: transform 0.3s linear; }
+    .boat-marker { font-size: 24px; width: 24px; height: 24px; margin-left: -12px; margin-top: -12px; text-align: center; line-height: 24px; }
   </style>
 </head>
+
 <body>
   <div class="dashboard">
     <div class="card">
-      <div class="label">Speed</div>
+      <div class="label">Geschwindigkeit</div>
       <div class="value" id="speed-kn">0.0 kn</div>
       <div class="sub-value" id="speed-kmh">0.0 km/h</div>
     </div>
-    <div class="card">
-      <div class="label">Kurs (COG)</div>
-      <div class="value" id="course">---°</div>
-      <div class="sub-value" id="compass-dir">--</div>
-    </div>
-    <div class="card">
-      <div class="label">Distanz</div>
-      <div class="value" id="dist-nm">0.00 nm</div>
-      <div class="sub-value" id="dist-km">0.00 km</div>
-    </div>
     <div class="card" id="depth-card">
-      <div class="label">Tiefe</div>
+      <div class="label">Geschätzte Tiefe</div>
       <div class="value" id="depth">-- m</div>
       <div class="sub-value" id="coords">Bereit</div>
     </div>
@@ -57,13 +46,13 @@
       <button class="btn active" id="btn-center">🎯 Zentrieren</button>
       <button class="btn" id="btn-sound">🔇 Ton: Aus</button>
       <button class="btn warn-btn" id="btn-mark">📍 Untiefe merken</button>
-      <button class="btn" id="btn-track">🔴 Törn starten</button>
+      <button class="btn" id="btn-demo">🚤 Demo starten</button>
     </div>
   </div>
   <div id="status">App gestartet...</div>
 
   <script>
-      const statusEl = document.getElementById('status');
+    const statusEl = document.getElementById('status');
 
     function punktInPolygon(lon, lat, poly) {
       let inside = false;
@@ -80,36 +69,24 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    function berechneKurs(lat1, lon1, lat2, lon2) {
-      const toRad = d => d * Math.PI / 180, toDeg = r => r * 180 / Math.PI;
-      const dLon = toRad(lon2 - lon1);
-      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
-      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
-      return (Math.round(toDeg(Math.atan2(y, x))) + 360) % 360;
-    }
-
-    function himmelsrichtung(grad) {
-      const dirs = ["N", "NNO", "NO", "ONO", "O", "OSO", "SO", "SSO", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-      return dirs[Math.round(grad / 22.5) % 16];
-    }
-
     try {
       if (typeof L === 'undefined') throw new Error("leaflet.js fehlt im GitHub-Ordner.");
 
       const map = L.map('map').setView([51.7559, 8.6783], 15);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
-      const zoneFlach = [ [8.6715, 51.7538], [8.6845, 51.7538], [8.6845, 51.7575], [8.6715, 51.7575]];
-     
-     
+
+      const zoneFlach = [[8.6655, 51.7510], [8.6905, 51.7510], [8.6915, 51.7565], [8.6865, 51.7608], [8.6710, 51.7605], [8.6650, 51.7560]];
       const zoneMittel = [[8.6685, 51.7525], [8.6875, 51.7525], [8.6880, 51.7565], [8.6840, 51.7592], [8.6725, 51.7590], [8.6680, 51.7558]];
       const zoneTief = [[8.6715, 51.7538], [8.6845, 51.7538], [8.6845, 51.7575], [8.6715, 51.7575]];
-	  const inselWest = [[8.6715, 51.7538], [8.6845, 51.7538], [8.6845, 51.7575], [8.6715, 51.7575]];
-	        
+      const inselWest = [[8.6710, 51.7552], [8.6738, 51.7552], [8.6738, 51.7572], [8.6710, 51.7572]];
+      const inselOst = [[8.6815, 51.7542], [8.6842, 51.7542], [8.6842, 51.7562], [8.6815, 51.7562]];
+
       L.polygon(zoneFlach.map(c => [c[1], c[0]]), { color: '#38bdf8', fillOpacity: 0.2, weight: 1 }).addTo(map);
       L.polygon(zoneMittel.map(c => [c[1], c[0]]), { color: '#0284c7', fillOpacity: 0.25, weight: 1 }).addTo(map);
       L.polygon(zoneTief.map(c => [c[1], c[0]]), { color: '#1e3a8a', fillOpacity: 0.35, weight: 2 }).addTo(map);
-      L.polygon(inselWest.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel Ost2").addTo(map);
-   
+      L.polygon(inselWest.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel West").addTo(map);
+      L.polygon(inselOst.map(c => [c[1], c[0]]), { color: '#ef4444', fillOpacity: 0.35, weight: 2 }).bindTooltip("Untiefe / Insel Ost").addTo(map);
+
       let eigeneUntiefen = JSON.parse(localStorage.getItem('lippesee_untiefen') || '[]');
       const untiefenLayer = L.layerGroup().addTo(map);
 
@@ -121,28 +98,20 @@
             .addTo(untiefenLayer);
         });
       }
-
       window.loescheUntiefe = function(idx) {
         eigeneUntiefen.splice(idx, 1);
         localStorage.setItem('lippesee_untiefen', JSON.stringify(eigeneUntiefen));
         zeichneUntiefen();
       };
       zeichneUntiefen();
-	        const boatIcon = L.divIcon({ className: 'boat-wrapper', html: '<div class="boat-arrow" id="boat-arrow"></div>' });
-      let marker = null, lastPos = null, lastHeading = null, follow = true, sound = false, audioCtx = null;
-      let isRecording = false, totalMeters = 0, lastTrackPos = null;
-      const track = L.polyline([], { color: '#ef4444', weight: 3 }).addTo(map);
 
-      function updateDistanceDisplay() {
-        const nm = totalMeters / 1852;
-        const km = totalMeters / 1000;
-        document.getElementById('dist-nm').textContent = nm.toFixed(2) + " nm";
-        document.getElementById('dist-km').textContent = km.toFixed(2) + " km";
-      }
+      const boatIcon = L.divIcon({ className: 'boat-marker', html: '⛵' });
+      let marker = null, lastPos = null, follow = true, sound = false, audioCtx = null, demoTimer = null;
+      const track = L.polyline([], { color: '#ef4444', weight: 3 }).addTo(map);
 
       map.on('dragstart', function() { follow = false; document.getElementById('btn-center').classList.remove('active'); });
       document.getElementById('btn-center').addEventListener('click', function() { follow = true; this.classList.add('active'); if (lastPos) map.setView(lastPos, 16); });
-	  document.getElementById('btn-sound').addEventListener('click', function() {
+      document.getElementById('btn-sound').addEventListener('click', function() {
         sound = !sound;
         if (sound && !audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         this.textContent = sound ? "🔊 Ton: An" : "🔇 Ton: Aus";
@@ -157,86 +126,22 @@
         statusEl.textContent = "Untiefe gespeichert!";
       });
 
-      // --- NEU: Wake Lock Logik ---
-      let wakeLock = null;
-
-      async function wakeLockAktivieren() {
-        if ('wakeLock' in navigator) {
-          try {
-            wakeLock = await navigator.wakeLock.request('screen');
-          } catch (err) {
-            console.warn("Wake Lock konnte nicht aktiviert werden:", err);
-          }
-        }
-      }
-
-      function wakeLockFreigeben() {
-        if (wakeLock !== null) {
-          wakeLock.release().then(() => { wakeLock = null; });
-        }
-      }
-
-      // Falls man kurz die App wechselt, Wake Lock bei Rückkehr wieder aktivieren
-      document.addEventListener('visibilitychange', () => {
-        if (wakeLock !== null && document.visibilityState === 'visible' && isRecording) {
-          wakeLockAktivieren();
-        }
-      });
-      // ----------------------------
-
-      document.getElementById('btn-track').addEventListener('click', async function() {
-        isRecording = !isRecording;
-        if (isRecording) {
-          totalMeters = 0; lastTrackPos = null; track.setLatLngs([]); updateDistanceDisplay();
-          this.textContent = "⏹ Törn stoppen"; this.classList.add('recording');
-          if (lastPos) { lastTrackPos = lastPos; track.addLatLng(lastPos); }
-          
-          await wakeLockAktivieren();
-          statusEl.textContent = wakeLock ? "Törn gestartet ☀️ (Bildschirm bleibt an)" : "Törn-Aufzeichnung gestartet.";
-        } else {
-          wakeLockFreigeben();
-          this.textContent = "🔴 Törn starten"; this.classList.remove('recording');
-          statusEl.textContent = `Törn beendet – Gesamtlänge: ${(totalMeters / 1852).toFixed(2)} nm`;
-        }
-      });
-
       function piep() {
         if (!sound || !audioCtx) return;
         const o = audioCtx.createOscillator(), g = audioCtx.createGain();
         o.frequency.value = 880; g.gain.value = 0.1; o.connect(g); g.connect(audioCtx.destination); o.start(); o.stop(audioCtx.currentTime + 0.15);
       }
 
-      function updateHeadingDisplay(deg) {
-        if (deg === null || isNaN(deg)) return;
-        const grad = Math.round(deg) % 360;
-        lastHeading = grad;
-        document.getElementById('course').textContent = String(grad).padStart(3, '0') + "°";
-        document.getElementById('compass-dir').textContent = himmelsrichtung(grad);
-        const arrow = document.getElementById('boat-arrow');
-        if (arrow) arrow.style.transform = `rotate(${grad}deg)`;
-      }
-
-      window.addEventListener('deviceorientation', function(e) {
-        let compass = e.webkitCompassHeading || (e.alpha !== null ? (360 - e.alpha) % 360 : null);
-        if (compass !== null && lastHeading === null) updateHeadingDisplay(compass);
-      });
-
-      function updatePos(lat, lon, spd, heading, msg) {
+      function updatePos(lat, lon, spd, msg) {
         document.getElementById('speed-kn').textContent = (spd * 1.94384).toFixed(1) + " kn";
         document.getElementById('speed-kmh').textContent = (spd * 3.6).toFixed(1) + " km/h";
         document.getElementById('coords').textContent = lat.toFixed(4) + ", " + lon.toFixed(4);
-
-        let kurs = heading;
-        if ((kurs === null || isNaN(kurs)) && lastPos && abstandMeter(lastPos[0], lastPos[1], lat, lon) > 2) {
-          kurs = berechneKurs(lastPos[0], lastPos[1], lat, lon);
-        }
-        if (kurs !== null && !isNaN(kurs)) updateHeadingDisplay(kurs);
 
         let tiefe = "Ufer / Land", flach = false;
         if (punktInPolygon(lon, lat, zoneFlach)) { tiefe = "1 - 2,5 m"; flach = true; }
         if (punktInPolygon(lon, lat, zoneMittel)) { tiefe = "3 - 5 m"; flach = false; }
         if (punktInPolygon(lon, lat, zoneTief)) { tiefe = "5 - 8 m"; flach = false; }
-        if (punktInPolygon(lon, lat, inselWest) || punktInPolygon(lon, lat, inselOst)) { tiefe = "< 1,5 m (wird knapp!)"; flach = true; }
+        if (punktInPolygon(lon, lat, inselWest) || punktInPolygon(lon, lat, inselOst)) { tiefe = "< 1,5 m (Insel!)"; flach = true; }
 
         for (const u of eigeneUntiefen) {
           if (abstandMeter(lat, lon, u.lat, u.lon) <= 25) { tiefe = "Markierte Untiefe!"; flach = true; break; }
@@ -247,40 +152,36 @@
         if (flach) { piep(); if (navigator.vibrate) navigator.vibrate(200); }
 
         lastPos = [lat, lon];
-        if (!marker) {
-          marker = L.marker(lastPos, { icon: boatIcon }).addTo(map);
-          if (lastHeading !== null) updateHeadingDisplay(lastHeading);
-        } else {
-          marker.setLatLng(lastPos);
-        }
+        if (!marker) marker = L.marker(lastPos, { icon: boatIcon }).addTo(map);
+        else marker.setLatLng(lastPos);
 
-        if (isRecording) {
-          if (lastTrackPos) {
-            const schritt = abstandMeter(lastTrackPos[0], lastTrackPos[1], lat, lon);
-            if (schritt >= 2) {
-              totalMeters += schritt; lastTrackPos = lastPos;
-              track.addLatLng(lastPos); updateDistanceDisplay();
-            }
-          } else {
-            lastTrackPos = lastPos; track.addLatLng(lastPos);
-          }
-        }
-
+        track.addLatLng(lastPos);
         if (follow) map.setView(lastPos);
-        const lockInfo = wakeLock ? " • ☀️" : "";
-        statusEl.textContent = isRecording ? `Aufzeichnung läuft${lockInfo} • ${msg}` : msg;
+        statusEl.textContent = msg;
         statusEl.style.color = "#4ade80";
       }
 
-      statusEl.textContent = "Karte bereit – suche GPS-Signal...";
+      document.getElementById('btn-demo').addEventListener('click', function() {
+        if (demoTimer) {
+          clearInterval(demoTimer); demoTimer = null; this.textContent = "🚤 Demo starten"; this.classList.remove('active'); statusEl.textContent = "Demo gestoppt."; return;
+        }
+        this.textContent = "⏹ Demo stoppen"; this.classList.add('active'); track.setLatLngs([]);
+        let lat = 51.7560, lon = 8.6685;
+        updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
+        demoTimer = setInterval(function() {
+          lon += 0.00045;
+          if (lon > 8.6875) { lon = 8.6685; track.setLatLngs([]); }
+          updatePos(lat, lon, 2.5, "Demo-Fahrt auf dem Lippesee...");
+        }, 1000);
+      });
+
+      statusEl.textContent = "Karte bereit – suche GPS (oder Demo drücken)...";
       if ("geolocation" in navigator) {
         navigator.geolocation.watchPosition(
-          function(p) { updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, p.coords.heading, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)"); },
-          function(e) { statusEl.textContent = "GPS-Fehler: " + e.message; statusEl.style.color = "#fbbf24"; },
+          function(p) { if (!demoTimer) updatePos(p.coords.latitude, p.coords.longitude, p.coords.speed || 0, "GPS aktiv (±" + Math.round(p.coords.accuracy) + " m)"); },
+          function(e) { if (!demoTimer) { statusEl.textContent = "GPS-Status: " + e.message + " – nutze 'Demo starten'"; statusEl.style.color = "#fbbf24"; } },
           { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
         );
-      } else {
-        statusEl.textContent = "GPS wird von diesem Browser nicht unterstützt.";
       }
     } catch (err) {
       statusEl.textContent = "Start-Fehler: " + err.message;
@@ -289,10 +190,6 @@
   </script>
 </body>
 </html>
-  
-	  
-	  
-	  
 	  
 	  
 	  
