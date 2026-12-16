@@ -51,7 +51,13 @@
       <div class="value" id="depth">-- m</div>
       <div class="sub-value" id="coords">Bereit</div>
     </div>
-
+    <div class="card">
+      <div class="label">Wind Lippesee</div>
+	  <div class="wind-value" id="wind-main">Lade...</div>
+      <div class="wind-sub" id="wind-details"></div>
+      <div class="value" id="wind-kn">0.0 kn</div>
+      <div class="sub-value" id="wind-bf">0.0 bf</div>
+    </div>
   </div>
   <div id="map-container">
     <div id="map"></div>
@@ -2826,7 +2832,7 @@
         if (punktInPolygon(lon, lat, zoneFlach)) { tiefe = "1 - 2,5 m"; flach = true; }
         if (punktInPolygon(lon, lat, zoneMittel)) { tiefe = "3 - 5 m"; flach = false; }
         if (punktInPolygon(lon, lat, zoneTief)) { tiefe = "5 - 8 m"; flach = false; }
-        if (punktInPolygon(lon, lat, inselWest) || punktInPolygon(lon, lat, inselOst1)) { tiefe = "< 1,5 m (wird knapp!)"; flach = true; }
+        if (punktInPolygon(lon, lat, inselWest) || punktInPolygon(lon, lat, inselOst1) || punktInPolygon(lon, lat, inselOst2)) { tiefe = "< 1,5 m (wird knapp!)"; flach = true; }
 
         for (const u of eigeneUntiefen) {
           if (abstandMeter(lat, lon, u.lat, u.lon) <= 25) { tiefe = "Markierte Untiefe!"; flach = true; break; }
