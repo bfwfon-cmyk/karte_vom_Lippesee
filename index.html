@@ -55,9 +55,7 @@
       <div class="label">Wind Lippesee</div>
 	  <div class="wind-value" id="wind-main">Lade...</div>
       <div class="wind-sub" id="wind-details"></div>
-      <div class="value" id="wind-kn">0.0 kn</div>
-      <div class="sub-value" id="wind-bf">0.0 bf</div>
-    </div>
+     </div>
   </div>
   <div id="map-container">
     <div id="map"></div>
@@ -2899,10 +2897,13 @@ function knotsToBeaufort(kn) {
 }
 
 async function updateLippeseeWind() {
-	const baseUrl = "https://open-meteo.com";
-    const params = "?latitude=51.7515&longitude=8.7036&current=wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=kn";
-    const apiUrl = baseUrl + params;
-    
+  const host = "https://" + "https://open-meteo.com";
+  const pfad = "/v1/forecast";
+  const parameter = "?latitude=51.7515&longitude=8.7036&current=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m&wind_speed_unit=kn";
+  
+  const apiUrl = host + pfad + parameter;
+	
+
   
   try {
     const response = await fetch(apiUrl);
