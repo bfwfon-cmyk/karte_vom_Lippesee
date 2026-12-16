@@ -2882,8 +2882,44 @@
       statusEl.textContent = "Start-Fehler: " + err.message;
       statusEl.style.color = "#f87171";
     }
+function knotsToBeaufort(kn) {
+  if (kn < 1) return 0;
+  if (kn < 4) return 1;
+  if (kn < 7) return 2;
+  if (kn < 11) return 3;
+  if (kn < 17) return 4;
+  if (kn < 22) return 5;
+  if (kn < 28) return 6;
+  if (kn < 34) return 7;
+  if (kn < 41) return 8;
+  if (kn < 48) return 9;
+  if (kn < 56) return 10;
+  if (kn < 64) return 11;
+  return 12;
+}
 
+async function updateLippeseeWind() {
+  const apiUrl = "https://open-meteo.com";
+  
+  try {
+    const response = await fetch(apiUrl);
+    const data = await response.json();
+    const current = data.current;
 
+    const kn = current.wind_speed_10m;
+    const gusts = current.wind_gusts_10m;
+    const dir = current.wind_direction_10m;
+    const bft = knotsToBeaufort(kn);
+
+    document.getElementById("wind-main").innerText = `${kn.toFixed(1)} kn | ${bft} Bft`;
+    document.getElementById("wind-details").innerHTML = 
+      `Böen: ${gusts.toFixed(1)} kn <br> Richtung: ${dir}° <span class="wind-arrow" style="transform: rotate(${dir + 180}deg);">↑</span>`;
+  } catch (error) {
+    document.getElementById("wind-main").innerText = "Keine Winddaten";
+    console.error("Wind-API Fehler:", error);
+  }
+}
+updateLippeseeWind();
 	  
   </script>
 </body>
