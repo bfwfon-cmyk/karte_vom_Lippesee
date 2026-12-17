@@ -2918,7 +2918,7 @@ async function updateLippeseeWind() {
 
     document.getElementById("wind-main").innerText = `${kn.toFixed(1)} kn | ${bft} Bft`;
     document.getElementById("wind-details").innerHTML = 
-      `Böen: ${gusts.toFixed(1)} kn <br> Richtung: ${dir}° <span class="wind-arrow" style="transform: rotate(${flowDir}deg);">↑</span>`;
+      `Böen: ${gusts.toFixed(1)} kn <br> Richtung: ${dir}° <span class="wind-arrow" style="transform: rotate(${dir+180}deg);">↑</span>`;
   } catch (error) {
     document.getElementById("wind-main").innerText = "Keine Winddaten";
     console.error("Wind-API Fehler:", error);
