@@ -2785,14 +2785,14 @@
         isRecording = !isRecording;
         if (isRecording) {
           totalMeters = 0; lastTrackPos = null; track.setLatLngs([]); updateDistanceDisplay();
-          this.textContent = "⏹ Törn stoppen"; this.classList.add('recording');
+          this.textContent = "⏹"; this.classList.add('recording');
           if (lastPos) { lastTrackPos = lastPos; track.addLatLng(lastPos); }
           
           await wakeLockAktivieren();
           statusEl.textContent = wakeLock ? "Törn gestartet ☀️ (Bildschirm bleibt an)" : "Törn-Aufzeichnung gestartet.";
         } else {
           wakeLockFreigeben();
-          this.textContent = "🔴 Törn starten"; this.classList.remove('recording');
+          this.textContent = "🔴"; this.classList.remove('recording');
           statusEl.textContent = `Törn beendet – Gesamtlänge: ${(totalMeters / 1852).toFixed(2)} nm`;
         }
       });
