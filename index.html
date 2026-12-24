@@ -13,7 +13,7 @@
     .card { background: #0f172a; border-radius: 8px; padding: 6px 4px; text-align: center; border: 2px solid transparent; }
     .card.warning { background: #450a0a; border-color: #ef4444; }
     .label { font-size: 0.65rem; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.5px; }
-    .value { font-size: 1.2rem; font-weight: 700; color: #38bdf8; margin: 2px 0; }
+    .value { font-size: 1.0rem; font-weight: 700; color: #38bdf8; margin: 2px 0; }
     .card.warning .value { color: #fca5a5; }
     .sub-value { font-size: 0.7rem; color: #cbd5e1; }
 	.wind-arrow { display: inline-block;font-weight: bold;transition: transform 0.4s ease;}
@@ -53,7 +53,7 @@
       <div class="sub-value" id="coords">Bereit</div>
     </div>
     <div class="card">
-      <div class="label">Wind Lippesee</div>
+      <div class="label">Wind Lippesee<span id="wind-zeit"></span></div>
 	  <div class="value" id="wind-main">Lade...</div>
       <div class="sub-value" id="wind-details"></div>
 	  <div class="sub-value" id="wind-zeit"></div>	
