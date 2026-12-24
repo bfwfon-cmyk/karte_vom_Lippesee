@@ -53,7 +53,7 @@
       <div class="sub-value" id="coords">Bereit</div>
     </div>
     <div class="card">
-      <div class="label">Wind Lippesee<span id="wind-zeit"></span></div>
+      <div class="label">Wind Lippesee <span id="wind-zeit"></span></div>
 	  <div class="value" id="wind-main">Lade...</div>
       <div class="sub-value" id="wind-details"></div>
 	  <div class="sub-value" id="wind-zeit"></div>	
@@ -3092,7 +3092,7 @@ async function updateLippeseeWind() {
   
   	const now = new Date();
     const timeStr = now.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-    document.getElementById("wind-zeit").innerText = `Stand: ${timeStr} Uhr`;
+    document.getElementById("wind-zeit").innerText =  `${timeStr} Uhr`;
   } catch (error) {
     document.getElementById("wind-main").innerText = "Keine Winddaten";
     console.error("Wind-API Fehler:", error);
